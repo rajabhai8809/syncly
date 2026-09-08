@@ -12,13 +12,10 @@ export default function LogoutButton() {
         setLoading(true);
 
         try {
-            // Auth.js session logout
             await signOut({
-                redirect: false,
+                redirect: true,
+                callbackUrl: "/login",
             });
-
-            // Explicitly redirect to localhost
-            window.location.replace("http://localhost:3000/login");
         } catch (error) {
             console.error("LOGOUT_ERROR:", error);
             setLoading(false);
@@ -30,7 +27,8 @@ export default function LogoutButton() {
             type="button"
             onClick={handleLogout}
             disabled={loading}
-            className="rounded-xl bg-white px-5 py-3 font-medium text-black transition-opacity disabled:opacity-50"
+            aria-busy={loading}
+            className="rounded-xl bg-white px-5 py-3 font-medium text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
             {loading ? "Signing out..." : "Sign out"}
         </button>

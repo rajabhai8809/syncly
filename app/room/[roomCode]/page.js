@@ -539,11 +539,11 @@ function AlbumArt({ song, isPlaying, reducedMotion }) {
 
             ? {
 
-                opacity: [0.4, 0.68, 0.4],
+              opacity: [0.4, 0.68, 0.4],
 
-                scale: [0.98, 1.03, 0.98],
+              scale: [0.98, 1.03, 0.98],
 
-              }
+            }
 
             : { opacity: 0.26, scale: 1 }
 
@@ -1891,9 +1891,8 @@ function QueuePanel({
                       <motion.div
                         layout
                         key={String(item?.id || `${songId}-${index}`)}
-                        className={`group flex items-center gap-2 rounded-xl px-2 py-2 transition ${
-                          isCurrent ? "bg-[#A6FF00]/[0.06]" : "hover:bg-white/[0.035]"
-                        }`}
+                        className={`group flex items-center gap-2 rounded-xl px-2 py-2 transition ${isCurrent ? "bg-[#A6FF00]/[0.06]" : "hover:bg-white/[0.035]"
+                          }`}
                       >
                         <span className="w-4 shrink-0 text-center text-[9px] font-mono text-zinc-700">
                           {index + 1}
@@ -2591,7 +2590,7 @@ export default function RoomPage() {
                 setAudioStatus("error");
                 setAudioError(
                   songAck?.message ||
-                    "We couldn't select this song. Please try again."
+                  "We couldn't select this song. Please try again."
                 );
                 console.warn("SYNCly_ROOM_SONG_CHANGE_REJECTED:", songAck);
                 return;
@@ -2629,7 +2628,7 @@ export default function RoomPage() {
                 setAudioStatus("error");
                 setAudioError(
                   queueAck?.message ||
-                    "We couldn't update the room queue. Please try again."
+                  "We couldn't update the room queue. Please try again."
                 );
                 console.warn("SYNCly_ROOM_QUEUE_REQUEST_REJECTED:", queueAck);
                 return;
@@ -2769,13 +2768,13 @@ export default function RoomPage() {
 
     socket.io.on("reconnect_attempt", handleReconnectAttempt);
 
-    
+
     socket.on("room:state", handleRoomState);
 
     socket.on("room:playback", handleRoomPlayback);
     socket.on("room:queue", handleRoomQueue);
 
-socket.on("ROOM_CLOSED", handleRoomClosed);
+    socket.on("ROOM_CLOSED", handleRoomClosed);
 
     socket.connect();
 
@@ -2791,13 +2790,13 @@ socket.on("ROOM_CLOSED", handleRoomClosed);
 
       socket.io.off("reconnect_attempt", handleReconnectAttempt);
 
-      
+
       socket.off("room:state", handleRoomState);
 
       socket.off("room:playback", handleRoomPlayback);
       socket.off("room:queue", handleRoomQueue);
 
-socket.off("ROOM_CLOSED", handleRoomClosed);
+      socket.off("ROOM_CLOSED", handleRoomClosed);
 
       window.clearInterval(clockSyncInterval);
 
@@ -2981,7 +2980,7 @@ socket.off("ROOM_CLOSED", handleRoomClosed);
         if (Math.abs(audioDrift) >= 0.75) {
           try {
             audio.currentTime = target;
-          } catch {}
+          } catch { }
           audio.playbackRate = 1;
         } else {
           // Tiny drift is corrected gradually by slightly changing playback
@@ -3207,7 +3206,7 @@ socket.off("ROOM_CLOSED", handleRoomClosed);
       );
 
       if (Number.isFinite(target)) {
-        try { audio.currentTime = target; } catch {}
+        try { audio.currentTime = target; } catch { }
       }
 
       if (nextPlayback.isPlaying) {
@@ -3238,7 +3237,7 @@ socket.off("ROOM_CLOSED", handleRoomClosed);
   }, [loadRoomStream]);
 
   useEffect(() => {
-    syncAudioToPlayback(playback).catch(() => {});
+    syncAudioToPlayback(playback).catch(() => { });
     return () => {
       audioSyncRequestRef.current += 1;
     };
@@ -3250,7 +3249,7 @@ socket.off("ROOM_CLOSED", handleRoomClosed);
 
     const target = computeElapsed(playback, clockOffsetRef.current);
     if (Number.isFinite(target) && Math.abs((audio.currentTime || 0) - target) > 0.75) {
-      try { audio.currentTime = target; } catch {}
+      try { audio.currentTime = target; } catch { }
     }
 
     if (playback.isPlaying && audio.paused) {
@@ -3283,7 +3282,7 @@ socket.off("ROOM_CLOSED", handleRoomClosed);
         audio.load();
       }
       const target = computeElapsed(playback, clockOffsetRef.current);
-      try { audio.currentTime = Math.max(0, target); } catch {}
+      try { audio.currentTime = Math.max(0, target); } catch { }
       await audio.play();
       setAudioStatus("playing");
       setAudioError("");
@@ -3321,7 +3320,7 @@ socket.off("ROOM_CLOSED", handleRoomClosed);
 
       const audio = audioRef.current;
       if (audio) {
-        try { audio.currentTime = safePosition; } catch {}
+        try { audio.currentTime = safePosition; } catch { }
       }
 
       emitControl({
@@ -3729,11 +3728,10 @@ socket.off("ROOM_CLOSED", handleRoomClosed);
                   <button
                     type="button"
                     onClick={() => router.push(`/music?room=${encodeURIComponent(roomCode)}`)}
-                    className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[9px] font-semibold uppercase tracking-[0.16em] transition ${
-                      song
+                    className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[9px] font-semibold uppercase tracking-[0.16em] transition ${song
                         ? "border-white/[0.07] bg-white/[0.025] text-white/35 hover:border-[#A6FF00]/20 hover:text-[#A6FF00]/75"
                         : "border-[#A6FF00]/15 bg-[#A6FF00]/[0.045] text-[#A6FF00]/75 hover:bg-[#A6FF00]/[0.08]"
-                    }`}
+                      }`}
                   >
                     <Music2 className="h-3.5 w-3.5" />
                     {song ? "Change song" : "Choose a song"}
