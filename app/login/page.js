@@ -1,73 +1,70 @@
 "use client";
 
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowRight,
-  Check,
-  Eye,
-  EyeOff,
-  Loader2,
-  LockKeyhole,
-  Music2,
-  Radio,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
 import { signIn } from "next-auth/react";
+import { Eye, EyeOff, Loader2, LockKeyhole, Music2, Radio, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
-const ease = [0.22, 1, 0.36, 1];
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const containerVariants = {
-  hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.07 },
-  },
-};
+function getSafeCallbackUrl() {
+  if (typeof window === "undefined") return "/dashboard";
 
-const itemVariants = {
-  hidden: { opacity: 0, y: 18 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.65, ease },
-  },
-};
+  const value = new URLSearchParams(window.location.search).get("callbackUrl");
+  if (!value) return "/dashboard";
+
+  try {
+    const decoded = decodeURIComponent(value);
+    if (decoded.startsWith("/") && !decoded.startsWith("//")) return decoded;
+  } catch {}
+
+  return "/dashboard";
+}
 
 export default function LoginPage() {
-  useEffect(() => {
-    let active = true;
-
-    fetch("/api/auth/session", {
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-    })
-      .then((response) => {
-        if (!response.ok) return null;
-        return response.json();
-      })
-      .then((session) => {
-        if (active && session?.user?.id) {
-          window.location.replace("/dashboard");
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const [form, setForm] = useState({
-    email: "",
-    password: "",
-  });
+  const [form, setForm] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [sessionChecking, setSessionChecking] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    async function checkSession() {
+      try {
+        const response = await fetch("/api/auth/session", {
+          cache: "no-store",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+
+        if (!response.ok) return;
+
+        const session = await response.json();
+
+        if (active && session?.user?.id) {
+          window.location.replace("/dashboard");
+        }
+      } catch (error) {
+        if (error?.name !== "AbortError") {
+          console.warn("SESSION_CHECK_FAILED");
+        }
+      } finally {
+        if (active) setSessionChecking(false);
+      }
+    }
+
+    checkSession();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -77,8 +74,7 @@ export default function LoginPage() {
       [name]: value,
     }));
 
-    setError("");
-    setSuccess("");
+    if (error) setError("");
   }
 
   async function handleSubmit(event) {
@@ -87,7 +83,6 @@ export default function LoginPage() {
     if (loading || googleLoading) return;
 
     setError("");
-    setSuccess("");
 
     const email = form.email.trim().toLowerCase();
     const password = form.password;
@@ -97,7 +92,7 @@ export default function LoginPage() {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!EMAIL_PATTERN.test(email)) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -121,14 +116,10 @@ export default function LoginPage() {
         return;
       }
 
-      const callbackUrl = new URLSearchParams(window.location.search).get(
-        "callbackUrl"
-      );
-
-      window.location.replace(callbackUrl || "/dashboard");
+      window.location.replace(getSafeCallbackUrl());
     } catch (error) {
       console.error("LOGIN_ERROR:", error);
-      setError("Something went wrong. Please try again.");
+      setError("Unable to sign in right now. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -137,326 +128,221 @@ export default function LoginPage() {
   async function handleGoogleLogin() {
     if (loading || googleLoading) return;
 
-    setGoogleLoading(true);
     setError("");
-    setSuccess("");
+    setGoogleLoading(true);
 
-    setTimeout(() => {
+    try {
+      await signIn("google", {
+        callbackUrl: getSafeCallbackUrl(),
+      });
+    } catch (error) {
+      console.error("GOOGLE_LOGIN_ERROR:", error);
       setGoogleLoading(false);
-      setError("Google sign in will be connected soon.");
-    }, 700);
+      setError("Google sign in is unavailable right now.");
+    }
+  }
+
+  const busy = loading || googleLoading;
+
+  if (sessionChecking) {
+    return (
+      <main className="min-h-[100svh] bg-[#050605] text-white">
+        <div className="flex min-h-[100svh] items-center justify-center px-5">
+          <div className="flex items-center gap-3 text-xs text-white/40">
+            <Loader2 size={15} className="animate-spin text-[#a6ff00]" />
+            Checking session
+          </div>
+        </div>
+      </main>
+    );
   }
 
   return (
-    <main className="relative min-h-[100svh] overflow-hidden bg-[#050605] text-white selection:bg-[#a6ff00] selection:text-black">
-      {/* Ambient system */}
+    <main className="relative min-h-[100svh] overflow-x-hidden bg-[#050605] text-white selection:bg-[#a6ff00] selection:text-black">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_15%,rgba(166,255,0,0.09),transparent_32%),radial-gradient(circle_at_85%_85%,rgba(166,255,0,0.055),transparent_30%)]" />
-        <div
-          className="absolute inset-0 opacity-[0.045]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgba(255,255,255,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.18) 1px, transparent 1px)",
-            backgroundSize: "42px 42px",
-            maskImage:
-              "linear-gradient(to bottom, black, transparent 75%)",
-          }}
-        />
-
-        <motion.div
-          animate={{ x: [0, 35, -15, 0], y: [0, -20, 20, 0], scale: [1, 1.08, 0.98, 1] }}
-          transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -left-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-[#a6ff00]/[0.06] blur-[110px]"
-        />
-
-        <motion.div
-          animate={{ x: [0, -25, 15, 0], y: [0, 25, -15, 0], scale: [1, 0.96, 1.06, 1] }}
-          transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -bottom-48 -right-40 h-[34rem] w-[34rem] rounded-full bg-[#a6ff00]/[0.045] blur-[125px]"
-        />
-
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_20%,rgba(5,6,5,.45)_72%,#050605_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(166,255,0,0.075),transparent_30%),radial-gradient(circle_at_90%_90%,rgba(166,255,0,0.045),transparent_28%)]" />
+        <div className="absolute inset-0 opacity-[0.035] [background-image:linear-gradient(rgba(255,255,255,.18)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.18)_1px,transparent_1px)] [background-size:42px_42px]" />
       </div>
 
-      {/* Top bar */}
-      <header className="relative z-20 flex items-center justify-between px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
-        <Link href="/" aria-label="Syncly home" className="brand group">
-          <span className="brand-mark" aria-hidden="true">
-            <span />
-            <span />
+      <header className="relative z-10 flex items-center justify-between px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
+        <Link href="/" aria-label="Syncly home" className="flex items-center gap-[10px] text-[#f1f2ef]">
+          <span className="flex h-5 w-[18px] items-end gap-[3px]" aria-hidden="true">
+            <span className="block h-3 w-[5px] rounded-full bg-[#a6ff00]" />
+            <span className="block h-[19px] w-[5px] rounded-full bg-[#a6ff00] shadow-[0_0_10px_rgba(166,255,0,.3)]" />
           </span>
-          <span className="brand-name">syncly</span>
+          <span className="text-[17px] font-bold tracking-[-0.04em]">syncly</span>
         </Link>
 
-        <div className="flex items-center gap-2 text-[9px] uppercase tracking-[0.18em] text-white/35">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#a6ff00] shadow-[0_0_12px_#a6ff00]" />
-          <span>Secure session</span>
+        <div className="flex items-center gap-2 text-[9px] uppercase tracking-[0.18em] text-white/30">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00]" />
+          Secure session
         </div>
       </header>
 
-      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-78px)] w-full max-w-[1180px] items-center px-4 pb-8 pt-3 sm:px-7 lg:px-10 lg:pb-14">
-        <div className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_480px] lg:items-center lg:gap-20 xl:grid-cols-[minmax(0,1fr)_500px]">
-          {/* Mobile / desktop story */}
-          <motion.section
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-            className="relative"
-          >
-            <motion.div variants={itemVariants} className="mb-5 flex items-center gap-2.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00] shadow-[0_0_12px_#a6ff00]" />
-              <span className="text-[8px] font-semibold uppercase tracking-[0.32em] text-white/35">
-                Welcome back
-              </span>
-            </motion.div>
+      <div className="relative z-10 mx-auto flex w-full max-w-[1180px] items-center px-4 pb-10 pt-5 sm:px-7 lg:min-h-[calc(100svh-88px)] lg:px-10 lg:py-12">
+        <div className="grid w-full gap-10 lg:grid-cols-[minmax(0,1fr)_480px] lg:items-center lg:gap-20">
+          <section className="hidden lg:block">
+            <div className="mb-5 flex items-center gap-2.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00]" />
+              <span className="text-[8px] font-semibold uppercase tracking-[0.32em] text-white/30">Welcome back</span>
+            </div>
 
-            <motion.h1
-              variants={itemVariants}
-              className="max-w-[700px] text-[clamp(3.7rem,14vw,7.8rem)] font-light leading-[0.82] tracking-[-0.085em]"
-            >
+            <h1 className="max-w-[700px] text-[clamp(4rem,7vw,7.4rem)] font-light leading-[0.84] tracking-[-0.085em]">
               Back
               <br />
               <span className="font-medium text-[#a6ff00]">in sync.</span>
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              variants={itemVariants}
-              className="mt-6 max-w-[390px] text-[12px] leading-6 text-white/38 sm:text-[13px]"
-            >
+            <p className="mt-7 max-w-[390px] text-[13px] leading-6 text-white/35">
               Your room, your people, your song — waiting exactly where you left it.
-            </motion.p>
+            </p>
 
-            {/* Animated signal */}
-            <motion.div variants={itemVariants} className="mt-7 flex items-center gap-4">
+            <div className="mt-9 flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#a6ff00]/15 bg-[#a6ff00]/[0.035]">
                 <Music2 size={17} className="text-[#a6ff00]" />
               </div>
-
               <div>
-                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-white/55">
-                  Shared listening
-                </p>
+                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-white/55">Shared listening</p>
                 <div className="mt-2 flex h-5 items-end gap-1">
                   {[8, 15, 11, 19, 13, 8, 17, 10].map((height, index) => (
-                    <motion.span
+                    <span
                       key={index}
-                      animate={{ height: [height, Math.max(5, height - 6), height + 3, height] }}
-                      transition={{
-                        duration: 1.4 + index * 0.08,
-                        repeat: Infinity,
-                        ease: "easeInOut",
-                        delay: index * 0.06,
-                      }}
                       className="w-1 rounded-full bg-[#a6ff00]/70"
+                      style={{ height: `${height}px` }}
                     />
                   ))}
                 </div>
               </div>
-            </motion.div>
+            </div>
+          </section>
 
-            <div className="mt-8 hidden items-center gap-6 lg:flex">
-              <div>
-                <p className="text-[8px] uppercase tracking-[0.25em] text-white/20">Connection</p>
-                <p className="mt-1 text-[10px] text-white/45">Live & protected</p>
+          <section className="w-full">
+            <div className="mb-4 px-1">
+              <div className="mb-2 flex items-center gap-2 text-[8px] font-semibold uppercase tracking-[0.28em] text-white/30">
+                <LockKeyhole size={11} className="text-[#a6ff00]/60" />
+                Private access
               </div>
-              <span className="h-5 w-px bg-white/10" />
-              <div>
-                <p className="text-[8px] uppercase tracking-[0.25em] text-white/20">Experience</p>
-                <p className="mt-1 text-[10px] text-white/45">Same song · Same second</p>
+              <h2 className="text-[27px] font-medium tracking-[-0.05em] sm:text-[30px]">Continue listening</h2>
+            </div>
+
+            <div className="rounded-[26px] border border-white/[0.09] bg-[#0a0b0a] p-1 shadow-[0_25px_90px_rgba(0,0,0,.35)]">
+              <div className="rounded-[22px] border border-white/[0.04] bg-[#090a09] px-4 py-5 sm:px-6 sm:py-6">
+                <div className="mb-5 flex items-center justify-between rounded-2xl border border-white/[0.07] bg-black/25 px-3.5 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <Radio size={13} className="text-[#a6ff00]/70" />
+                    <span className="text-[9px] uppercase tracking-[0.18em] text-white/35">Syncly account</span>
+                  </div>
+                  <span className="flex items-center gap-1.5 text-[8px] uppercase tracking-[0.14em] text-white/25">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00]" />
+                    Ready
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  disabled={busy}
+                  className="flex h-[52px] w-full items-center justify-center gap-3 rounded-2xl border border-white/[0.10] bg-white/[0.045] text-[11px] font-medium text-white/80 transition hover:border-[#a6ff00]/25 hover:bg-[#a6ff00]/[0.045] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {googleLoading ? (
+                    <Loader2 size={15} className="animate-spin text-[#a6ff00]" />
+                  ) : (
+                    <span className="grid h-6 w-6 place-items-center rounded-full bg-white text-[11px] font-bold text-black">G</span>
+                  )}
+                  {googleLoading ? "CONNECTING..." : "CONTINUE WITH GOOGLE"}
+                </button>
+
+                <div className="my-5 flex items-center gap-3">
+                  <span className="h-px flex-1 bg-white/[0.07]" />
+                  <span className="text-[8px] uppercase tracking-[0.28em] text-white/20">or</span>
+                  <span className="h-px flex-1 bg-white/[0.07]" />
+                </div>
+
+                <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                  <div>
+                    <label htmlFor="email" className="mb-2 block text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">Email address</label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      inputMode="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck="false"
+                      autoComplete="email"
+                      value={form.email}
+                      onChange={handleChange}
+                      maxLength={254}
+                      placeholder="you@example.com"
+                      disabled={busy}
+                      className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 text-[16px] text-white outline-none transition focus:border-[#a6ff00]/40 focus:ring-4 focus:ring-[#a6ff00]/[0.035] placeholder:text-white/18 disabled:opacity-50 sm:text-[12px]"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <label htmlFor="password" className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">Password</label>
+                      <Link href="/forgot-password" className="text-[8px] uppercase tracking-[0.16em] text-white/25 hover:text-[#a6ff00]">Forgot?</Link>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        id="password"
+                        name="password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        value={form.password}
+                        onChange={handleChange}
+                        maxLength={128}
+                        placeholder="Enter your password"
+                        disabled={busy}
+                        className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 pr-12 text-[16px] text-white outline-none transition focus:border-[#a6ff00]/40 focus:ring-4 focus:ring-[#a6ff00]/[0.035] placeholder:text-white/18 disabled:opacity-50 sm:text-[12px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((value) => !value)}
+                        disabled={busy}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-white/30 hover:bg-white/[0.05] hover:text-[#a6ff00] active:scale-95"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {error ? (
+                    <div role="alert" className="rounded-2xl border border-red-400/20 bg-red-400/[0.045] px-4 py-3 text-[10px] leading-5 text-red-300">
+                      {error}
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="flex h-[56px] w-full items-center justify-center gap-3 rounded-2xl bg-[#a6ff00] text-[10px] font-bold tracking-[0.18em] text-black shadow-[0_12px_40px_rgba(166,255,0,.10)] transition hover:bg-[#b7ff38] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {loading ? "SIGNING IN..." : "SIGN IN"}
+                    {loading ? <Loader2 size={14} className="animate-spin" /> : null}
+                  </button>
+                </form>
+
+                <div className="mt-5 flex items-start gap-2 border-t border-white/[0.06] pt-4">
+                  <ShieldCheck size={12} className="mt-0.5 shrink-0 text-[#a6ff00]/55" />
+                  <p className="text-[8px] leading-4 text-white/25">Your session stays private and your account remains protected.</p>
+                </div>
               </div>
             </div>
-          </motion.section>
 
-          {/* Login panel */}
-          <motion.section
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-            className="w-full"
-          >
-            <motion.div variants={itemVariants} className="w-full">
-              <div className="mb-4 flex items-end justify-between px-1">
-                <div>
-                  <div className="mb-2 flex items-center gap-2 text-[8px] font-semibold uppercase tracking-[0.28em] text-white/30">
-                    <LockKeyhole size={11} className="text-[#a6ff00]/60" />
-                    Private access
-                  </div>
-                  <h2 className="text-[25px] font-medium tracking-[-0.05em] sm:text-[29px]">
-                    Continue listening
-                  </h2>
-                </div>
-                <span className="hidden text-[8px] uppercase tracking-[0.2em] text-white/20 sm:block">
-                  02 / 02
-                </span>
-              </div>
-
-              <div className="relative overflow-hidden rounded-[28px] border border-white/[0.10] bg-white/[0.035] p-1 shadow-[0_25px_100px_rgba(0,0,0,.35)] backdrop-blur-2xl">
-                <div className="relative overflow-hidden rounded-[24px] bg-[#090a09]/90 px-4 py-5 sm:px-6 sm:py-6">
-                  <div className="absolute left-8 right-8 top-0 h-px bg-gradient-to-r from-transparent via-[#a6ff00]/70 to-transparent" />
-
-                  <div className="mb-5 flex items-center justify-between rounded-2xl border border-white/[0.07] bg-black/20 px-3.5 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <Radio size={13} className="text-[#a6ff00]/70" />
-                      <span className="text-[9px] uppercase tracking-[0.18em] text-white/35">
-                        Syncly account
-                      </span>
-                    </div>
-                    <span className="flex items-center gap-1.5 text-[8px] uppercase tracking-[0.14em] text-white/25">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00]" />
-                      Ready
-                    </span>
-                  </div>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.985 }}
-                    onClick={handleGoogleLogin}
-                    disabled={loading || googleLoading}
-                    className="group flex h-[52px] w-full items-center justify-center gap-3 rounded-2xl border border-white/[0.10] bg-white/[0.045] text-[11px] font-medium text-white/80 transition-all hover:border-[#a6ff00]/25 hover:bg-[#a6ff00]/[0.045] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {googleLoading ? (
-                      <Loader2 size={15} className="animate-spin text-[#a6ff00]" />
-                    ) : (
-                      <span className="grid h-6 w-6 place-items-center rounded-full bg-white text-[11px] font-bold text-black">
-                        G
-                      </span>
-                    )}
-                    {googleLoading ? "CONNECTING..." : "CONTINUE WITH GOOGLE"}
-                  </motion.button>
-
-                  <div className="my-5 flex items-center gap-3">
-                    <span className="h-px flex-1 bg-white/[0.07]" />
-                    <span className="text-[8px] uppercase tracking-[0.28em] text-white/20">or</span>
-                    <span className="h-px flex-1 bg-white/[0.07]" />
-                  </div>
-
-                  <form onSubmit={handleSubmit} noValidate className="space-y-4">
-                    <div>
-                      <label htmlFor="email" className="mb-2 block text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">
-                        Email address
-                      </label>
-                      <input
-                        id="email"
-                        name="email"
-                        type="email"
-                        value={form.email}
-                        onChange={handleChange}
-                        autoComplete="email"
-                        maxLength={254}
-                        placeholder="you@example.com"
-                        disabled={loading || googleLoading}
-                        className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 text-[12px] text-white outline-none transition-all placeholder:text-white/18 hover:border-white/[0.16] focus:border-[#a6ff00]/40 focus:bg-[#a6ff00]/[0.018] focus:ring-4 focus:ring-[#a6ff00]/[0.035] disabled:opacity-50"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="mb-2 flex items-center justify-between">
-                        <label htmlFor="password" className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">
-                          Password
-                        </label>
-                        <Link href="/forgot-password" className="text-[8px] uppercase tracking-[0.16em] text-white/25 transition-colors hover:text-[#a6ff00]">
-                          Forgot?
-                        </Link>
-                      </div>
-
-                      <div className="relative">
-                        <input
-                          id="password"
-                          name="password"
-                          type={showPassword ? "text" : "password"}
-                          value={form.password}
-                          onChange={handleChange}
-                          autoComplete="current-password"
-                          maxLength={128}
-                          placeholder="Enter your password"
-                          disabled={loading || googleLoading}
-                          className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 pr-12 text-[12px] text-white outline-none transition-all placeholder:text-white/18 hover:border-white/[0.16] focus:border-[#a6ff00]/40 focus:bg-[#a6ff00]/[0.018] focus:ring-4 focus:ring-[#a6ff00]/[0.035] disabled:opacity-50"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((previous) => !previous)}
-                          disabled={loading || googleLoading}
-                          aria-label={showPassword ? "Hide password" : "Show password"}
-                          className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-white/25 transition-colors hover:bg-white/[0.05] hover:text-[#a6ff00]"
-                        >
-                          {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
-                    </div>
-
-                    <AnimatePresence mode="wait">
-                      {error && (
-                        <motion.div
-                          key="error"
-                          initial={{ opacity: 0, y: -6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          role="alert"
-                          className="rounded-2xl border border-red-400/20 bg-red-400/[0.045] px-4 py-3 text-[10px] leading-5 text-red-300"
-                        >
-                          {error}
-                        </motion.div>
-                      )}
-
-                      {success && (
-                        <motion.div
-                          key="success"
-                          initial={{ opacity: 0, y: -6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          role="status"
-                          className="flex items-start gap-2 rounded-2xl border border-[#a6ff00]/20 bg-[#a6ff00]/[0.045] px-4 py-3 text-[10px] leading-5 text-[#a6ff00]/80"
-                        >
-                          <Check size={13} className="mt-0.5 shrink-0" />
-                          <span>{success}</span>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    <motion.button
-                      type="submit"
-                      whileHover={!loading && !googleLoading ? { y: -1 } : undefined}
-                      whileTap={!loading && !googleLoading ? { scale: 0.985 } : undefined}
-                      disabled={loading || googleLoading}
-                      className="group relative mt-1 flex h-[56px] w-full items-center justify-center gap-3 overflow-hidden rounded-2xl bg-[#a6ff00] text-[10px] font-bold tracking-[0.18em] text-black shadow-[0_12px_40px_rgba(166,255,0,.10)] transition-all hover:bg-[#b7ff38] hover:shadow-[0_16px_50px_rgba(166,255,0,.18)] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <span className="relative z-10">{loading ? "SIGNING IN..." : "SIGN IN"}</span>
-                      {loading ? (
-                        <Loader2 size={14} className="relative z-10 animate-spin" />
-                      ) : (
-                        <ArrowRight size={15} className="relative z-10 transition-transform group-hover:translate-x-1" />
-                      )}
-                      <span className="absolute inset-y-0 -left-[100%] w-[55%] skew-x-[-20deg] bg-white/25 transition-transform duration-700 group-hover:translate-x-[300%]" />
-                    </motion.button>
-                  </form>
-
-                  <div className="mt-5 flex items-start gap-2 border-t border-white/[0.06] pt-4">
-                    <ShieldCheck size={12} className="mt-0.5 shrink-0 text-[#a6ff00]/55" />
-                    <p className="text-[8px] leading-4 text-white/25">
-                      Your session stays private and your account remains protected.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between px-1 text-[8px] uppercase tracking-[0.16em]">
-                <Link href="/" className="text-white/22 transition-colors hover:text-white/55">
-                  ← Back to experience
-                </Link>
-                <Link href="/register" className="text-white/30 transition-colors hover:text-[#a6ff00]">
-                  Create account →
-                </Link>
-              </div>
-            </motion.div>
-          </motion.section>
+            <div className="mt-4 flex items-center justify-between px-1 text-[8px] uppercase tracking-[0.16em]">
+              <Link href="/" className="text-white/22 hover:text-white/55">← Back to experience</Link>
+              <Link href="/register" className="text-white/30 hover:text-[#a6ff00]">Create account →</Link>
+            </div>
+          </section>
         </div>
       </div>
 
-      <div className="pointer-events-none fixed bottom-4 left-4 right-4 z-20 flex items-center justify-between text-[7px] uppercase tracking-[0.2em] text-white/15 sm:left-8 sm:right-8">
-        <span className="flex items-center gap-2">
-          <Sparkles size={9} />
-          Syncly / Authentication
-        </span>
+      <div className="pointer-events-none fixed bottom-3 left-4 right-4 z-10 hidden items-center justify-between text-[7px] uppercase tracking-[0.2em] text-white/12 sm:flex sm:left-8 sm:right-8">
+        <span className="flex items-center gap-2"><Sparkles size={9} /> Syncly / Authentication</span>
         <span>02 — 02</span>
       </div>
     </main>

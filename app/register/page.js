@@ -1,38 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowRight,
-  Check,
-  Eye,
-  EyeOff,
-  Loader2,
-  Music2,
-  Radio,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
 import { signIn } from "next-auth/react";
+import { ArrowRight, Check, Eye, EyeOff, Loader2, Music2, Radio, ShieldCheck, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 
-const ease = [0.22, 1, 0.36, 1];
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const containerVariants = {
-  hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.07 },
-  },
-};
+function getSafeCallbackUrl() {
+  if (typeof window === "undefined") return "/dashboard";
 
-const itemVariants = {
-  hidden: { opacity: 0, y: 18 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.65, ease },
-  },
-};
+  const value = new URLSearchParams(window.location.search).get("callbackUrl");
+  if (!value) return "/dashboard";
+
+  try {
+    const decoded = decodeURIComponent(value);
+    if (decoded.startsWith("/") && !decoded.startsWith("//")) return decoded;
+  } catch {}
+
+  return "/dashboard";
+}
 
 function getPasswordRules(password) {
   return [
@@ -44,32 +31,24 @@ function getPasswordRules(password) {
 }
 
 export default function RegisterPage() {
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    password: "",
-  });
-
+  const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
-  const passwordRules = useMemo(
-    () => getPasswordRules(form.password),
-    [form.password]
-  );
-
+  const passwordRules = useMemo(() => getPasswordRules(form.password), [form.password]);
   const passwordScore = passwordRules.filter((rule) => rule.valid).length;
-
-  const passwordStrength = useMemo(() => {
-    if (!form.password) return { label: "", width: "0%" };
-    if (passwordScore <= 1) return { label: "Weak", width: "25%" };
-    if (passwordScore === 2) return { label: "Fair", width: "50%" };
-    if (passwordScore === 3) return { label: "Good", width: "75%" };
-    return { label: "Strong", width: "100%" };
-  }, [form.password, passwordScore]);
+  const passwordStrength =
+    !form.password
+      ? { label: "", width: "0%" }
+      : passwordScore <= 1
+        ? { label: "Weak", width: "25%" }
+        : passwordScore === 2
+          ? { label: "Fair", width: "50%" }
+          : passwordScore === 3
+            ? { label: "Good", width: "75%" }
+            : { label: "Strong", width: "100%" };
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -79,8 +58,7 @@ export default function RegisterPage() {
       [name]: value,
     }));
 
-    setError("");
-    setSuccess("");
+    if (error) setError("");
   }
 
   async function handleSubmit(event) {
@@ -89,7 +67,6 @@ export default function RegisterPage() {
     if (loading || googleLoading) return;
 
     setError("");
-    setSuccess("");
 
     const name = form.name.trim();
     const email = form.email.trim().toLowerCase();
@@ -110,7 +87,7 @@ export default function RegisterPage() {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!EMAIL_PATTERN.test(email)) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -130,21 +107,18 @@ export default function RegisterPage() {
     try {
       const response = await fetch("/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          email,
-          password,
-        }),
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ name, email, password }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
 
-      if (!response.ok || !data.success) {
-        setError(
-          data.message ||
-            "Unable to create your account. Please try again."
-        );
+      if (!response.ok || !data?.success) {
+        setError(data?.message || "Unable to create your account. Please try again.");
         return;
       }
 
@@ -155,414 +129,260 @@ export default function RegisterPage() {
       });
 
       if (!loginResult || loginResult.error) {
-        setError(
-          "Account was created, but automatic sign in failed. Please sign in manually."
-        );
+        setError("Account created successfully. Please sign in from the login page.");
         return;
       }
 
-      const callbackUrl = new URLSearchParams(window.location.search).get(
-        "callbackUrl"
-      );
-
-      window.location.replace(callbackUrl || "/dashboard");
+      window.location.replace(getSafeCallbackUrl());
     } catch (error) {
       console.error("REGISTER_CLIENT_ERROR:", error);
-      setError("Something went wrong. Please try again later.");
+      setError("Unable to create your account right now. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   async function handleGoogleSignup() {
-    if (googleLoading || loading) return;
+    if (loading || googleLoading) return;
 
-    setGoogleLoading(true);
     setError("");
-    setSuccess("");
+    setGoogleLoading(true);
 
-    setTimeout(() => {
+    try {
+      await signIn("google", {
+        callbackUrl: getSafeCallbackUrl(),
+      });
+    } catch (error) {
+      console.error("GOOGLE_REGISTER_ERROR:", error);
       setGoogleLoading(false);
-      setError("Google sign up will be connected soon.");
-    }, 700);
+      setError("Google sign up is unavailable right now.");
+    }
   }
 
+  const busy = loading || googleLoading;
+
   return (
-    <main className="relative min-h-[100svh] overflow-hidden bg-[#050605] text-white selection:bg-[#a6ff00] selection:text-black">
-      {/* Ambient system */}
+    <main className="relative min-h-[100svh] overflow-x-hidden bg-[#050605] text-white selection:bg-[#a6ff00] selection:text-black">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_12%,rgba(166,255,0,0.09),transparent_32%),radial-gradient(circle_at_88%_82%,rgba(166,255,0,0.05),transparent_32%)]" />
-        <div
-          className="absolute inset-0 opacity-[0.045]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgba(255,255,255,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.18) 1px, transparent 1px)",
-            backgroundSize: "42px 42px",
-            maskImage:
-              "linear-gradient(to bottom, black, transparent 78%)",
-          }}
-        />
-
-        <motion.div
-          animate={{ x: [0, 30, -18, 0], y: [0, -18, 22, 0], scale: [1, 1.08, 0.97, 1] }}
-          transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -left-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-[#a6ff00]/[0.06] blur-[110px]"
-        />
-
-        <motion.div
-          animate={{ x: [0, -25, 18, 0], y: [0, 25, -15, 0], scale: [1, 0.95, 1.07, 1] }}
-          transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -bottom-48 -right-40 h-[34rem] w-[34rem] rounded-full bg-[#a6ff00]/[0.045] blur-[125px]"
-        />
-
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_20%,rgba(5,6,5,.45)_72%,#050605_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(166,255,0,0.075),transparent_30%),radial-gradient(circle_at_90%_90%,rgba(166,255,0,0.045),transparent_28%)]" />
+        <div className="absolute inset-0 opacity-[0.035] [background-image:linear-gradient(rgba(255,255,255,.18)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.18)_1px,transparent_1px)] [background-size:42px_42px]" />
       </div>
 
-      <header className="relative z-20 flex items-center justify-between px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
-        <Link href="/" aria-label="Syncly home" className="brand group">
-          <span className="brand-mark" aria-hidden="true">
-            <span />
-            <span />
+      <header className="relative z-10 flex items-center justify-between px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
+        <Link href="/" aria-label="Syncly home" className="flex items-center gap-[10px] text-[#f1f2ef]">
+          <span className="flex h-5 w-[18px] items-end gap-[3px]" aria-hidden="true">
+            <span className="block h-3 w-[5px] rounded-full bg-[#a6ff00]" />
+            <span className="block h-[19px] w-[5px] rounded-full bg-[#a6ff00] shadow-[0_0_10px_rgba(166,255,0,.3)]" />
           </span>
-          <span className="brand-name">syncly</span>
+          <span className="text-[17px] font-bold tracking-[-0.04em]">syncly</span>
         </Link>
 
-        <div className="flex items-center gap-2 text-[9px] uppercase tracking-[0.18em] text-white/35">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#a6ff00] shadow-[0_0_12px_#a6ff00]" />
-          <span>New connection</span>
+        <div className="flex items-center gap-2 text-[9px] uppercase tracking-[0.18em] text-white/30">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00]" />
+          New connection
         </div>
       </header>
 
-      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-78px)] w-full max-w-[1180px] items-center px-4 pb-8 pt-3 sm:px-7 lg:px-10 lg:pb-14">
-        <div className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_480px] lg:items-center lg:gap-20 xl:grid-cols-[minmax(0,1fr)_500px]">
-          {/* Story */}
-          <motion.section
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-            className="relative"
-          >
-            <motion.div variants={itemVariants} className="mb-5 flex items-center gap-2.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00] shadow-[0_0_12px_#a6ff00]" />
-              <span className="text-[8px] font-semibold uppercase tracking-[0.32em] text-white/35">
-                Music without distance
-              </span>
-            </motion.div>
+      <div className="relative z-10 mx-auto flex w-full max-w-[1180px] items-center px-4 pb-10 pt-5 sm:px-7 lg:min-h-[calc(100svh-88px)] lg:px-10 lg:py-12">
+        <div className="grid w-full gap-10 lg:grid-cols-[minmax(0,1fr)_500px] lg:items-center lg:gap-20">
+          <section className="hidden lg:block">
+            <div className="mb-5 flex items-center gap-2.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00]" />
+              <span className="text-[8px] font-semibold uppercase tracking-[0.32em] text-white/30">Music without distance</span>
+            </div>
 
-            <motion.h1
-              variants={itemVariants}
-              className="max-w-[700px] text-[clamp(3.7rem,14vw,7.8rem)] font-light leading-[0.82] tracking-[-0.085em]"
-            >
+            <h1 className="max-w-[700px] text-[clamp(4rem,7vw,7.4rem)] font-light leading-[0.84] tracking-[-0.085em]">
               Create
               <br />
               <span className="font-medium text-[#a6ff00]">your space.</span>
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              variants={itemVariants}
-              className="mt-6 max-w-[390px] text-[12px] leading-6 text-white/38 sm:text-[13px]"
-            >
+            <p className="mt-7 max-w-[390px] text-[13px] leading-6 text-white/35">
               One room. One song. Everyone in the same moment. Start your Syncly journey in seconds.
-            </motion.p>
+            </p>
 
-            <motion.div variants={itemVariants} className="mt-7 flex items-center gap-4">
+            <div className="mt-9 flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#a6ff00]/15 bg-[#a6ff00]/[0.035]">
                 <Music2 size={17} className="text-[#a6ff00]" />
               </div>
-
               <div>
-                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-white/55">
-                  Shared listening
-                </p>
-                <p className="mt-1 text-[9px] uppercase tracking-[0.15em] text-white/22">
-                  Same song · Same second
-                </p>
-              </div>
-            </motion.div>
-
-            <div className="mt-8 hidden items-center gap-6 lg:flex">
-              <div>
-                <p className="text-[8px] uppercase tracking-[0.25em] text-white/20">Distance</p>
-                <p className="mt-1 text-[10px] text-white/45">Doesn&apos;t matter</p>
-              </div>
-              <span className="h-5 w-px bg-white/10" />
-              <div>
-                <p className="text-[8px] uppercase tracking-[0.25em] text-white/20">Connection</p>
-                <p className="mt-1 flex items-center gap-1.5 text-[10px] text-white/45">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00]" />
-                  Live
-                </p>
+                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-white/55">Shared listening</p>
+                <p className="mt-1 text-[9px] uppercase tracking-[0.15em] text-white/22">Same song · Same second</p>
               </div>
             </div>
-          </motion.section>
+          </section>
 
-          {/* Register panel */}
-          <motion.section
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-            className="w-full"
-          >
-            <motion.div variants={itemVariants} className="w-full">
-              <div className="mb-4 flex items-end justify-between px-1">
-                <div>
-                  <div className="mb-2 flex items-center gap-2 text-[8px] font-semibold uppercase tracking-[0.28em] text-white/30">
-                    <Sparkles size={11} className="text-[#a6ff00]/60" />
-                    New connection
-                  </div>
-                  <h2 className="text-[25px] font-medium tracking-[-0.05em] sm:text-[29px]">
-                    Create your account
-                  </h2>
-                </div>
-                <span className="hidden text-[8px] uppercase tracking-[0.2em] text-white/20 sm:block">
-                  01 / 02
-                </span>
+          <section className="w-full">
+            <div className="mb-4 px-1">
+              <div className="mb-2 flex items-center gap-2 text-[8px] font-semibold uppercase tracking-[0.28em] text-white/30">
+                <Sparkles size={11} className="text-[#a6ff00]/60" />
+                New connection
               </div>
+              <h2 className="text-[27px] font-medium tracking-[-0.05em] sm:text-[30px]">Create your account</h2>
+            </div>
 
-              <div className="relative overflow-hidden rounded-[28px] border border-white/[0.10] bg-white/[0.035] p-1 shadow-[0_25px_100px_rgba(0,0,0,.35)] backdrop-blur-2xl">
-                <div className="relative overflow-hidden rounded-[24px] bg-[#090a09]/90 px-4 py-5 sm:px-6 sm:py-6">
-                  <div className="absolute left-8 right-8 top-0 h-px bg-gradient-to-r from-transparent via-[#a6ff00]/70 to-transparent" />
+            <div className="rounded-[26px] border border-white/[0.09] bg-[#0a0b0a] p-1 shadow-[0_25px_90px_rgba(0,0,0,.35)]">
+              <div className="rounded-[22px] border border-white/[0.04] bg-[#090a09] px-4 py-5 sm:px-6 sm:py-6">
+                <div className="mb-5 flex items-center justify-between rounded-2xl border border-white/[0.07] bg-black/25 px-3.5 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <Radio size={13} className="text-[#a6ff00]/70" />
+                    <span className="text-[9px] uppercase tracking-[0.18em] text-white/35">Your listening identity</span>
+                  </div>
+                  <span className="text-[8px] uppercase tracking-[0.14em] text-white/20">Step 01</span>
+                </div>
 
-                  <div className="mb-5 flex items-center justify-between rounded-2xl border border-white/[0.07] bg-black/20 px-3.5 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <Radio size={13} className="text-[#a6ff00]/70" />
-                      <span className="text-[9px] uppercase tracking-[0.18em] text-white/35">
-                        Your listening identity
-                      </span>
-                    </div>
-                    <span className="text-[8px] uppercase tracking-[0.14em] text-white/20">
-                      Step 01
-                    </span>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignup}
+                  disabled={busy}
+                  className="flex h-[52px] w-full items-center justify-center gap-3 rounded-2xl border border-white/[0.10] bg-white/[0.045] text-[11px] font-medium text-white/80 transition hover:border-[#a6ff00]/25 hover:bg-[#a6ff00]/[0.045] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {googleLoading ? (
+                    <Loader2 size={15} className="animate-spin text-[#a6ff00]" />
+                  ) : (
+                    <span className="grid h-6 w-6 place-items-center rounded-full bg-white text-[11px] font-bold text-black">G</span>
+                  )}
+                  {googleLoading ? "CONNECTING..." : "CONTINUE WITH GOOGLE"}
+                </button>
+
+                <div className="my-5 flex items-center gap-3">
+                  <span className="h-px flex-1 bg-white/[0.07]" />
+                  <span className="text-[8px] uppercase tracking-[0.28em] text-white/20">or</span>
+                  <span className="h-px flex-1 bg-white/[0.07]" />
+                </div>
+
+                <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                  <div>
+                    <label htmlFor="name" className="mb-2 block text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">Your name</label>
+                    <input
+                      id="name"
+                      name="name"
+                      type="text"
+                      autoComplete="name"
+                      autoCapitalize="words"
+                      value={form.name}
+                      onChange={handleChange}
+                      maxLength={100}
+                      placeholder="How should we call you?"
+                      disabled={busy}
+                      className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 text-[16px] text-white outline-none transition focus:border-[#a6ff00]/40 focus:ring-4 focus:ring-[#a6ff00]/[0.035] placeholder:text-white/18 disabled:opacity-50 sm:text-[12px]"
+                    />
                   </div>
 
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.985 }}
-                    onClick={handleGoogleSignup}
-                    disabled={loading || googleLoading}
-                    className="group flex h-[52px] w-full items-center justify-center gap-3 rounded-2xl border border-white/[0.10] bg-white/[0.045] text-[11px] font-medium text-white/80 transition-all hover:border-[#a6ff00]/25 hover:bg-[#a6ff00]/[0.045] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {googleLoading ? (
-                      <Loader2 size={15} className="animate-spin text-[#a6ff00]" />
-                    ) : (
-                      <span className="grid h-6 w-6 place-items-center rounded-full bg-white text-[11px] font-bold text-black">
-                        G
-                      </span>
-                    )}
-                    {googleLoading ? "CONNECTING..." : "CONTINUE WITH GOOGLE"}
-                  </motion.button>
-
-                  <div className="my-5 flex items-center gap-3">
-                    <span className="h-px flex-1 bg-white/[0.07]" />
-                    <span className="text-[8px] uppercase tracking-[0.28em] text-white/20">or</span>
-                    <span className="h-px flex-1 bg-white/[0.07]" />
+                  <div>
+                    <label htmlFor="email" className="mb-2 block text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">Email address</label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck="false"
+                      value={form.email}
+                      onChange={handleChange}
+                      maxLength={254}
+                      placeholder="you@example.com"
+                      disabled={busy}
+                      className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 text-[16px] text-white outline-none transition focus:border-[#a6ff00]/40 focus:ring-4 focus:ring-[#a6ff00]/[0.035] placeholder:text-white/18 disabled:opacity-50 sm:text-[12px]"
+                    />
                   </div>
 
-                  <form onSubmit={handleSubmit} noValidate className="space-y-4">
-                    <div>
-                      <label htmlFor="name" className="mb-2 block text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">
-                        Your name
-                      </label>
-                      <input
-                        id="name"
-                        name="name"
-                        type="text"
-                        value={form.name}
-                        onChange={handleChange}
-                        autoComplete="name"
-                        maxLength={100}
-                        placeholder="How should we call you?"
-                        disabled={loading || googleLoading}
-                        className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 text-[12px] text-white outline-none transition-all placeholder:text-white/18 hover:border-white/[0.16] focus:border-[#a6ff00]/40 focus:bg-[#a6ff00]/[0.018] focus:ring-4 focus:ring-[#a6ff00]/[0.035] disabled:opacity-50"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="email" className="mb-2 block text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">
-                        Email address
-                      </label>
-                      <input
-                        id="email"
-                        name="email"
-                        type="email"
-                        value={form.email}
-                        onChange={handleChange}
-                        autoComplete="email"
-                        maxLength={254}
-                        placeholder="you@example.com"
-                        disabled={loading || googleLoading}
-                        className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 text-[12px] text-white outline-none transition-all placeholder:text-white/18 hover:border-white/[0.16] focus:border-[#a6ff00]/40 focus:bg-[#a6ff00]/[0.018] focus:ring-4 focus:ring-[#a6ff00]/[0.035] disabled:opacity-50"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="mb-2 flex items-center justify-between">
-                        <label htmlFor="password" className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">
-                          Password
-                        </label>
-                        <AnimatePresence mode="wait">
-                          {passwordStrength.label ? (
-                            <motion.span
-                              key={passwordStrength.label}
-                              initial={{ opacity: 0, y: 3 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -3 }}
-                              className="flex items-center gap-1.5 text-[8px] font-semibold uppercase tracking-[0.18em] text-[#a6ff00]/70"
-                            >
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#a6ff00]" />
-                              {passwordStrength.label}
-                            </motion.span>
-                          ) : (
-                            <span className="text-[8px] uppercase tracking-[0.18em] text-white/15">
-                              SECURE
-                            </span>
-                          )}
-                        </AnimatePresence>
-                      </div>
-
-                      <div className="relative">
-                        <input
-                          id="password"
-                          name="password"
-                          type={showPassword ? "text" : "password"}
-                          value={form.password}
-                          onChange={handleChange}
-                          autoComplete="new-password"
-                          maxLength={128}
-                          placeholder="Create a strong password"
-                          disabled={loading || googleLoading}
-                          className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 pr-12 text-[12px] text-white outline-none transition-all placeholder:text-white/18 hover:border-white/[0.16] focus:border-[#a6ff00]/40 focus:bg-[#a6ff00]/[0.018] focus:ring-4 focus:ring-[#a6ff00]/[0.035] disabled:opacity-50"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((previous) => !previous)}
-                          disabled={loading || googleLoading}
-                          aria-label={showPassword ? "Hide password" : "Show password"}
-                          className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-white/25 transition-colors hover:bg-white/[0.05] hover:text-[#a6ff00]"
-                        >
-                          {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
-
-                      <AnimatePresence>
-                        {form.password && (
-                          <motion.div
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: "auto" }}
-                            exit={{ opacity: 0, height: 0 }}
-                            className="overflow-hidden"
-                          >
-                            <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.07]">
-                              <motion.div
-                                animate={{ width: passwordStrength.width }}
-                                transition={{ duration: 0.35, ease }}
-                                className="h-full rounded-full bg-[#a6ff00] shadow-[0_0_12px_rgba(166,255,0,.45)]"
-                              />
-                            </div>
-
-                            <div className="mt-3 grid grid-cols-2 gap-2">
-                              {passwordRules.map((rule) => (
-                                <div
-                                  key={rule.id}
-                                  className={`flex items-center gap-2 text-[8px] uppercase tracking-[0.1em] ${
-                                    rule.valid ? "text-[#a6ff00]/65" : "text-white/20"
-                                  }`}
-                                >
-                                  <span
-                                    className={`grid h-4 w-4 place-items-center rounded-full border ${
-                                      rule.valid
-                                        ? "border-[#a6ff00]/35 bg-[#a6ff00]/[0.08]"
-                                        : "border-white/10"
-                                    }`}
-                                  >
-                                    {rule.valid && <Check size={9} />}
-                                  </span>
-                                  {rule.label}
-                                </div>
-                              ))}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-
-                    <AnimatePresence mode="wait">
-                      {error && (
-                        <motion.div
-                          key="error"
-                          initial={{ opacity: 0, y: -6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          role="alert"
-                          className="rounded-2xl border border-red-400/20 bg-red-400/[0.045] px-4 py-3 text-[10px] leading-5 text-red-300"
-                        >
-                          {error}
-                        </motion.div>
-                      )}
-
-                      {success && (
-                        <motion.div
-                          key="success"
-                          initial={{ opacity: 0, y: -6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          role="status"
-                          className="flex items-start gap-2 rounded-2xl border border-[#a6ff00]/20 bg-[#a6ff00]/[0.045] px-4 py-3 text-[10px] leading-5 text-[#a6ff00]/80"
-                        >
-                          <Check size={13} className="mt-0.5 shrink-0" />
-                          <span>{success}</span>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    <motion.button
-                      type="submit"
-                      whileHover={!loading && !googleLoading ? { y: -1 } : undefined}
-                      whileTap={!loading && !googleLoading ? { scale: 0.985 } : undefined}
-                      disabled={loading || googleLoading}
-                      className="group relative mt-1 flex h-[56px] w-full items-center justify-center gap-3 overflow-hidden rounded-2xl bg-[#a6ff00] text-[10px] font-bold tracking-[0.18em] text-black shadow-[0_12px_40px_rgba(166,255,0,.10)] transition-all hover:bg-[#b7ff38] hover:shadow-[0_16px_50px_rgba(166,255,0,.18)] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <span className="relative z-10">
-                        {loading ? "CREATING ACCOUNT..." : "CREATE ACCOUNT"}
-                      </span>
-                      {loading ? (
-                        <Loader2 size={14} className="relative z-10 animate-spin" />
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <label htmlFor="password" className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/38">Password</label>
+                      {passwordStrength.label ? (
+                        <span className="text-[8px] font-semibold uppercase tracking-[0.18em] text-[#a6ff00]/70">{passwordStrength.label}</span>
                       ) : (
-                        <ArrowRight size={15} className="relative z-10 transition-transform group-hover:translate-x-1" />
+                        <span className="text-[8px] uppercase tracking-[0.18em] text-white/15">SECURE</span>
                       )}
-                      <span className="absolute inset-y-0 -left-[100%] w-[55%] skew-x-[-20deg] bg-white/25 transition-transform duration-700 group-hover:translate-x-[300%]" />
-                    </motion.button>
-                  </form>
+                    </div>
 
-                  <div className="mt-5 flex items-start gap-2 border-t border-white/[0.06] pt-4">
-                    <ShieldCheck size={12} className="mt-0.5 shrink-0 text-[#a6ff00]/55" />
-                    <p className="text-[8px] leading-4 text-white/25">
-                      Your account information is kept private. By creating an account, you agree to Syncly&apos;s{" "}
-                      <span className="text-white/45">Terms</span> and{" "}
-                      <span className="text-white/45">Privacy Policy</span>.
-                    </p>
+                    <div className="relative">
+                      <input
+                        id="password"
+                        name="password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="new-password"
+                        value={form.password}
+                        onChange={handleChange}
+                        maxLength={128}
+                        placeholder="Create a strong password"
+                        disabled={busy}
+                        className="h-[54px] w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 pr-12 text-[16px] text-white outline-none transition focus:border-[#a6ff00]/40 focus:ring-4 focus:ring-[#a6ff00]/[0.035] placeholder:text-white/18 disabled:opacity-50 sm:text-[12px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((value) => !value)}
+                        disabled={busy}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-white/30 hover:bg-white/[0.05] hover:text-[#a6ff00] active:scale-95"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+
+                    {form.password ? (
+                      <div className="mt-3">
+                        <div className="h-1 overflow-hidden rounded-full bg-white/[0.07]">
+                          <div
+                            className="h-full rounded-full bg-[#a6ff00] transition-[width] duration-300"
+                            style={{ width: passwordStrength.width }}
+                          />
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          {passwordRules.map((rule) => (
+                            <div
+                              key={rule.id}
+                              className={`flex items-center gap-2 text-[8px] uppercase tracking-[0.1em] ${rule.valid ? "text-[#a6ff00]/65" : "text-white/20"}`}
+                            >
+                              <span className={`grid h-4 w-4 place-items-center rounded-full border ${rule.valid ? "border-[#a6ff00]/35 bg-[#a6ff00]/[0.08]" : "border-white/10"}`}>
+                                {rule.valid ? <Check size={9} /> : null}
+                              </span>
+                              {rule.label}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
+
+                  {error ? (
+                    <div role="alert" className="rounded-2xl border border-red-400/20 bg-red-400/[0.045] px-4 py-3 text-[10px] leading-5 text-red-300">
+                      {error}
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="flex h-[56px] w-full items-center justify-center gap-3 rounded-2xl bg-[#a6ff00] text-[10px] font-bold tracking-[0.18em] text-black shadow-[0_12px_40px_rgba(166,255,0,.10)] transition hover:bg-[#b7ff38] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {loading ? "CREATING ACCOUNT..." : "CREATE ACCOUNT"}
+                    {loading ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={15} />}
+                  </button>
+                </form>
+
+                <div className="mt-5 flex items-start gap-2 border-t border-white/[0.06] pt-4">
+                  <ShieldCheck size={12} className="mt-0.5 shrink-0 text-[#a6ff00]/55" />
+                  <p className="text-[8px] leading-4 text-white/25">
+                    Your account information is kept private. By creating an account, you agree to Syncly&apos;s Terms and Privacy Policy.
+                  </p>
                 </div>
               </div>
+            </div>
 
-              <div className="mt-4 flex items-center justify-between px-1 text-[8px] uppercase tracking-[0.16em]">
-                <Link href="/" className="text-white/22 transition-colors hover:text-white/55">
-                  ← Back to experience
-                </Link>
-                <Link href="/login" className="text-white/30 transition-colors hover:text-[#a6ff00]">
-                  Already connected? →
-                </Link>
-              </div>
-            </motion.div>
-          </motion.section>
+            <div className="mt-4 flex items-center justify-between px-1 text-[8px] uppercase tracking-[0.16em]">
+              <Link href="/" className="text-white/22 hover:text-white/55">← Back to experience</Link>
+              <Link href="/login" className="text-white/30 hover:text-[#a6ff00]">Already connected? →</Link>
+            </div>
+          </section>
         </div>
       </div>
 
-      <div className="pointer-events-none fixed bottom-4 left-4 right-4 z-20 flex items-center justify-between text-[7px] uppercase tracking-[0.2em] text-white/15 sm:left-8 sm:right-8">
-        <span className="flex items-center gap-2">
-          <Sparkles size={9} />
-          Syncly / Authentication
-        </span>
+      <div className="pointer-events-none fixed bottom-3 left-4 right-4 z-10 hidden items-center justify-between text-[7px] uppercase tracking-[0.2em] text-white/12 sm:flex sm:left-8 sm:right-8">
+        <span className="flex items-center gap-2"><Sparkles size={9} /> Syncly / Authentication</span>
         <span>01 — 02</span>
       </div>
     </main>
