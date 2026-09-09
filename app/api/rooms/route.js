@@ -1,15 +1,19 @@
+"use server";
+
 import { NextResponse } from "next/server";
-import { randomBytes } from "crypto";
+import { randomInt } from "crypto";
 
 import { auth } from "@/auth";
 import connectDB from "@/lib/mongodb";
 import Room from "@/models/Room";
+import { rateLimitRequest } from "@/lib/apiRateLimit";
+
+const MAX_ACTIVE_ROOMS_PER_USER = 10;
+const ROOM_CODE_LENGTH = 8;
+const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export async function POST(request) {
   try {
-    // --------------------------------
-    // 1. Authentication
-    // --------------------------------
     const session = await auth();
 
     if (!session?.user?.id) {
@@ -22,9 +26,29 @@ export async function POST(request) {
       );
     }
 
-    // --------------------------------
-    // 2. Read request body
-    // --------------------------------
+    const rate = rateLimitRequest(
+      `room:create:${session.user.id}`,
+      {
+        max: 10,
+        windowMs: 60 * 60 * 1000,
+      }
+    );
+
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Too many room creation attempts. Please try again later.",
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rate.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
     let body;
 
     try {
@@ -39,11 +63,8 @@ export async function POST(request) {
       );
     }
 
-    // --------------------------------
-    // 3. Validate room name
-    // --------------------------------
     const name =
-      typeof body.name === "string"
+      typeof body?.name === "string"
         ? body.name.trim()
         : "";
 
@@ -67,11 +88,8 @@ export async function POST(request) {
       );
     }
 
-    // --------------------------------
-    // 4. Validate capacity
-    // --------------------------------
     const capacity =
-      body.capacity === undefined
+      body?.capacity === undefined
         ? 10
         : Number(body.capacity);
 
@@ -89,11 +107,8 @@ export async function POST(request) {
       );
     }
 
-    // --------------------------------
-    // 5. Validate privacy
-    // --------------------------------
     const isPrivate =
-      body.isPrivate === undefined
+      body?.isPrivate === undefined
         ? true
         : body.isPrivate;
 
@@ -107,61 +122,82 @@ export async function POST(request) {
       );
     }
 
-    // --------------------------------
-    // 6. Connect database
-    // --------------------------------
     await connectDB();
 
-    // --------------------------------
-    // 7. Generate secure unique code
-    // --------------------------------
-    let roomCode;
-    let existingRoom;
-
-    do {
-      roomCode = generateRoomCode();
-
-      existingRoom = await Room.findOne({
-        roomCode,
-      }).select("_id");
-    } while (existingRoom);
-
-    // --------------------------------
-    // 8. Create room
-    // --------------------------------
-    const room = await Room.create({
-      name,
-      roomCode,
+    const activeRoomCount = await Room.countDocuments({
       owner: session.user.id,
-
-      members: [
-        {
-          user: session.user.id,
-          joinedAt: new Date(),
-        },
-      ],
-
-      capacity,
-      isPrivate,
       isActive: true,
-
-      playback: {
-        songId: null,
-        isPlaying: false,
-        position: 0,
-        updatedAt: new Date(),
-        version: 0,
-      },
     });
 
-    // --------------------------------
-    // 9. Return safe response
-    // --------------------------------
+    if (activeRoomCount >= MAX_ACTIVE_ROOMS_PER_USER) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "ACTIVE_ROOM_LIMIT_REACHED",
+          message: `You can have up to ${MAX_ACTIVE_ROOMS_PER_USER} active rooms at a time.`,
+          limit: MAX_ACTIVE_ROOMS_PER_USER,
+          activeRooms: activeRoomCount,
+        },
+        { status: 409 }
+      );
+    }
+
+    let room = null;
+
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const roomCode = generateRoomCode();
+
+      try {
+        room = await Room.create({
+          name,
+          roomCode,
+          owner: session.user.id,
+          members: [
+            {
+              user: session.user.id,
+              joinedAt: new Date(),
+            },
+          ],
+          capacity,
+          isPrivate,
+          isActive: true,
+          playback: {
+            songId: null,
+            title: "",
+            artist: "",
+            artwork: "",
+            duration: 0,
+            position: 0,
+            isPlaying: false,
+            updatedAt: new Date(),
+            version: 0,
+          },
+          queueVersion: 0,
+          queue: [],
+        });
+
+        break;
+      } catch (error) {
+        if (error?.code !== 11000) {
+          throw error;
+        }
+      }
+    }
+
+    if (!room) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Unable to create a unique room code. Please try again.",
+        },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json(
       {
         success: true,
         message: "Room created successfully.",
-
         room: {
           id: room._id.toString(),
           name: room.name,
@@ -173,10 +209,15 @@ export async function POST(request) {
           membersCount: room.members.length,
           playback: {
             songId: room.playback.songId,
+            title: room.playback.title,
+            artist: room.playback.artist,
+            artwork: room.playback.artwork,
+            duration: room.playback.duration,
             isPlaying: room.playback.isPlaying,
             position: room.playback.position,
             version: room.playback.version,
           },
+          queueVersion: room.queueVersion,
           createdAt: room.createdAt,
         },
       },
@@ -185,7 +226,6 @@ export async function POST(request) {
   } catch (error) {
     console.error("CREATE_ROOM_ERROR:", error);
 
-    // Duplicate room code
     if (error?.code === 11000) {
       return NextResponse.json(
         {
@@ -206,24 +246,11 @@ export async function POST(request) {
   }
 }
 
-
-// ========================================
-// Secure room code generator
-// ========================================
-
-function generateRoomCode(length = 8) {
-  const characters =
-    "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-  const randomBytesBuffer = randomBytes(length);
-
+function generateRoomCode(length = ROOM_CODE_LENGTH) {
   let code = "";
 
-  for (let i = 0; i < length; i++) {
-    const index =
-      randomBytesBuffer[i] % characters.length;
-
-    code += characters[index];
+  for (let index = 0; index < length; index += 1) {
+    code += ROOM_CODE_ALPHABET[randomInt(ROOM_CODE_ALPHABET.length)];
   }
 
   return code;

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import connectDB from "@/lib/mongodb";
 import Song from "@/models/Song";
+import { rateLimitRequest } from "@/lib/apiRateLimit";
 import {
   LANGUAGE_VALUES,
   GENRE_VALUES,
@@ -123,6 +124,28 @@ export async function GET(request) {
           error: "Unauthorized.",
         },
         { status: 401 }
+      );
+    }
+
+    const rate = rateLimitRequest(`music:${session.user.id}`, {
+      max: 60,
+      windowMs: 60_000,
+    });
+
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "RATE_LIMITED",
+          error: "Too many music requests. Please slow down.",
+          retryAfterMs: rate.retryAfterMs,
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(Math.ceil(rate.retryAfterMs / 1000)),
+          },
+        }
       );
     }
 
@@ -345,4 +368,4 @@ export async function GET(request) {
       }
     );
   }
-}
+} 
