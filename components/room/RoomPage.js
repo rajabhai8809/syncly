@@ -2465,7 +2465,11 @@ export default function RoomPage() {
 
     const socket = io(window.location.origin, {
 
-      transports: ["websocket", "polling"],
+      // Keep realtime on Engine.IO polling for local/dev stability.
+      // The WebSocket upgrade is currently being interrupted, which causes
+      // the active polling session to be invalidated with HTTP 400.
+      transports: ["polling"],
+      upgrade: false,
 
       withCredentials: true,
 

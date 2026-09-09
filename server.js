@@ -118,9 +118,13 @@ app.prepare().then(async () => {
     getAuthoritativeRoomState,
   } = await import("./lib/roomPlayback.js");
 
-  const httpServer = createServer((req, res) => handle(req, res));
+  // Create the HTTP server first without attaching Next.js as the first
+  // request listener. Socket.IO/Engine.IO must receive /socket.io requests
+  // before Next.js can handle application routes.
+  const httpServer = createServer();
 
   const io = new Server(httpServer, {
+    path: "/socket.io/",
     cors: {
       origin(origin, callback) {
         if (isAllowedOrigin(origin)) return callback(null, true);
@@ -129,6 +133,21 @@ app.prepare().then(async () => {
       credentials: true,
     },
     maxHttpBufferSize: MAX_SOCKET_PAYLOAD_BYTES,
+  });
+
+  // Attach Next.js after Socket.IO so Engine.IO owns /socket.io/* requests.
+  httpServer.on("request", (req, res) => {
+    if (req.url?.startsWith("/socket.io/")) return;
+    return handle(req, res);
+  });
+
+  // Extra diagnostics for Engine.IO handshake/session errors.
+  io.engine.on("connection_error", (error) => {
+    console.error("ENGINE_IO_CONNECTION_ERROR:", {
+      code: error?.code,
+      message: error?.message,
+      context: error?.context || null,
+    });
   });
 
   globalThis.io = io;
