@@ -1,3 +1,7 @@
+if (process.argv.includes("--production")) {
+  process.env.NODE_ENV = "production";
+}
+
 const { createServer } = require("http");
 const next = require("next");
 const { Server } = require("socket.io");
@@ -107,7 +111,7 @@ const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
 
 app.prepare().then(async () => {
-  const { authenticateSocket } = await import("./lib/socketAuth.js");
+  const { authenticateSocket } = await import("./lib/socketAuth.mjs");
   const { default: Room } = await import("./models/Room.js");
   const { default: User } = await import("./models/User.js");
   const {

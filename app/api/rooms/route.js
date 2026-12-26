@@ -43,7 +43,7 @@ export async function POST(request) {
         {
           status: 429,
           headers: {
-            "Retry-After": String(rate.retryAfterSeconds),
+            "Retry-After": String(Math.ceil(rate.retryAfterMs / 1000)),
           },
         }
       );

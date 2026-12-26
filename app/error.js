@@ -116,7 +116,7 @@ export default function GlobalError({
         </h1>
 
         <p className="mx-auto mt-3 max-w-md text-xs leading-6 text-white/25 sm:text-sm">
-          Syncly couldn't complete this request.
+          Syncly couldn&apos;t complete this request.
           Your account and listening spaces are safe.
           Try again or return to the dashboard.
         </p>

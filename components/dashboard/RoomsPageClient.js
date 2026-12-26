@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import DashboardMobileNav from "./DashboardMobileNav";
 import {
@@ -504,12 +504,7 @@ export default function RoomsPageClient({ user }) {
   const [filter, setFilter] = useState("all");
   const [copied, setCopied] = useState("");
 
-  async function loadRooms(isRefresh = false) {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-
-    setError("");
-
+  const loadRooms = useCallback(async () => {
     try {
       const response = await fetch("/api/dashboard", {
         method: "GET",
@@ -537,6 +532,7 @@ export default function RoomsPageClient({ user }) {
         );
       }
 
+      setError("");
       setRooms(extractRooms(data));
     } catch (err) {
       console.error("ROOMS_PAGE_LOAD_ERROR:", err);
@@ -550,11 +546,17 @@ export default function RoomsPageClient({ user }) {
       setLoading(false);
       setRefreshing(false);
     }
+  }, []);
+
+  function refreshRooms() {
+    setRefreshing(true);
+    setError("");
+    loadRooms();
   }
 
   useEffect(() => {
-    loadRooms();
-  }, []);
+    void Promise.resolve().then(loadRooms);
+  }, [loadRooms]);
 
   async function copyCode(code) {
     if (!code) return;
@@ -885,7 +887,7 @@ export default function RoomsPageClient({ user }) {
 
               <button
                 type="button"
-                onClick={() => loadRooms(true)}
+                onClick={refreshRooms}
                 disabled={refreshing}
                 aria-label="Refresh rooms"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.018] text-white/25 transition hover:border-[#a6ff00]/20 hover:text-[#a6ff00] disabled:opacity-50"
@@ -911,7 +913,7 @@ export default function RoomsPageClient({ user }) {
 
                 <button
                   type="button"
-                  onClick={() => loadRooms(true)}
+                  onClick={refreshRooms}
                   className="shrink-0 text-[8px] font-bold uppercase tracking-[0.16em] text-red-300/70"
                 >
                   Retry

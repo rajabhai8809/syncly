@@ -428,15 +428,23 @@ export default function SongPlayerPage({ song }) {
 
     if (!songId) return;
 
+    let likedInStorage = false;
+
     try {
 
-      setLiked(localStorage.getItem(`syncly-liked-${songId}`) === "1");
+      likedInStorage = localStorage.getItem(`syncly-liked-${songId}`) === "1";
 
     } catch {
 
-      setLiked(false);
+      likedInStorage = false;
 
     }
+
+    const frame = window.requestAnimationFrame(() => {
+      setLiked(likedInStorage);
+    });
+
+    return () => window.cancelAnimationFrame(frame);
 
   }, [songId]);
 
@@ -1096,39 +1104,11 @@ export default function SongPlayerPage({ song }) {
 
   useEffect(() => {
 
-    const audio = audioRef.current;
-
-    setStreamUrl("");
-
-    setLoadingStream(false);
-
-    setPlaying(false);
-
-    setAutoplayBlocked(false);
-
-    setPosition(0);
-
-    setDuration(Number(song?.duration) || 0);
-
-    setError("");
-
-    setQueue([]);
-
     requestRef.current = null;
 
     autoplayAttemptedRef.current = false;
 
-    if (audio) {
-
-      audio.pause();
-
-      audio.removeAttribute("src");
-
-      audio.load();
-
-    }
-
-    loadQueue();
+    void Promise.resolve().then(loadQueue);
 
     if (!songId) return;
 

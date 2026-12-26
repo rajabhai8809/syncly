@@ -5,13 +5,22 @@ import User from "@/models/User";
 
 export async function POST(request) {
   try {
-    const body = await request.json();
+    let body;
 
-    const name = typeof body.name === "string" ? body.name.trim() : "";
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { success: false, message: "Invalid request body." },
+        { status: 400 }
+      );
+    }
+
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email =
-      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password =
-      typeof body.password === "string" ? body.password : "";
+      typeof body?.password === "string" ? body.password : "";
 
     // Basic validation
     if (!email || !password) {

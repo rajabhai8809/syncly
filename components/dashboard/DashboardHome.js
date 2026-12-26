@@ -12,21 +12,11 @@ import ProfileCard from "@/components/dashboard/ProfileCard";
 export default function DashboardHome({ user: initialUser }) {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-
   const loadDashboard = useCallback(
-    async (showRefreshState = false) => {
+    async () => {
       try {
-        if (showRefreshState) {
-          setRefreshing(true);
-        } else {
-          setLoading(true);
-        }
-
-        setError("");
-
         const response = await fetch("/api/dashboard", {
           method: "GET",
 
@@ -48,6 +38,7 @@ export default function DashboardHome({ user: initialUser }) {
           );
         }
 
+        setError("");
         setDashboard(result.data);
       } catch (error) {
         console.error(
@@ -62,7 +53,6 @@ export default function DashboardHome({ user: initialUser }) {
         );
       } finally {
         setLoading(false);
-        setRefreshing(false);
       }
     },
     []
@@ -75,7 +65,7 @@ export default function DashboardHome({ user: initialUser }) {
    */
 
   useEffect(() => {
-    loadDashboard();
+    void Promise.resolve().then(loadDashboard);
   }, [loadDashboard]);
 
   /*
@@ -159,7 +149,11 @@ export default function DashboardHome({ user: initialUser }) {
 
           <button
             type="button"
-            onClick={() => loadDashboard()}
+            onClick={() => {
+              setLoading(true);
+              setError("");
+              loadDashboard();
+            }}
             className="mt-5 rounded-xl bg-[#a6ff00] px-4 py-2.5 text-xs font-bold text-black transition hover:brightness-105"
           >
             Try again

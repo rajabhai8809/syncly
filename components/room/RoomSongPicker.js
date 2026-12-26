@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, Music2, Search, X, Upload } from "lucide-react";
+import Link from "next/link";
 
 const ACCENT = "#A6FF00";
 
@@ -74,13 +75,14 @@ export default function RoomSongPicker({ open, onClose, onSelect, currentSongId 
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) {
-      setQuery("");
-      setSelectingId("");
-      setError("");
-    }
-  }, [open]);
+  function closePicker() {
+    setQuery("");
+    setSelectingId("");
+    setError("");
+    onClose?.();
+  }
+
+  if (!open) return null;
 
   if (!open) return null;
 
@@ -119,7 +121,7 @@ export default function RoomSongPicker({ open, onClose, onSelect, currentSongId 
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !selectingId) onClose?.();
+          if (event.target === event.currentTarget && !selectingId) closePicker();
         }}
       >
         <motion.div
@@ -146,7 +148,7 @@ export default function RoomSongPicker({ open, onClose, onSelect, currentSongId 
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={closePicker}
               disabled={Boolean(selectingId)}
               aria-label="Close song picker"
               className="flex h-9 w-9 items-center justify-center rounded-full text-white/35 transition hover:bg-white/[0.06] hover:text-white disabled:pointer-events-none disabled:opacity-30"
@@ -202,13 +204,13 @@ export default function RoomSongPicker({ open, onClose, onSelect, currentSongId 
                     : "Upload an MP3 to Syncly first, then come back here."}
                 </p>
                 {!songs.length && (
-                  <a
+                  <Link
                     href="/music"
                     className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#A6FF00] px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-black"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     Open music library
-                  </a>
+                  </Link>
                 )}
               </div>
             ) : (

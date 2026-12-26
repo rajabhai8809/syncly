@@ -969,7 +969,7 @@ export default function Home() {
 
                   A shared listening room for
                   <br />
-                  people who aren't in the same place.
+                  people who aren&apos;t in the same place.
 
                 </p>
 
@@ -1157,7 +1157,7 @@ export default function Home() {
                 <br />
 
                 <span>
-                  didn't matter?
+                  didn&apos;t matter?
                 </span>
 
               </h2>

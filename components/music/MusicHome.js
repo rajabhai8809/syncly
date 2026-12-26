@@ -896,7 +896,7 @@ function SidebarLink({ href, icon: Icon, children, active }) {
 
 }
 
-function UploadModal({ open, onClose, onUploaded }) {
+function UploadModal({ onClose, onUploaded }) {
 
   const [file, setFile] = useState(null);
 
@@ -915,32 +915,6 @@ function UploadModal({ open, onClose, onUploaded }) {
   const [error, setError] = useState("");
 
   const [success, setSuccess] = useState("");
-
-  useEffect(() => {
-
-    if (!open) {
-
-      setFile(null);
-
-      setTitle("");
-
-      setArtist("");
-
-      setLanguage("hindi");
-
-      setGenre("bollywood");
-
-      setMood("romantic");
-
-      setUploading(false);
-
-      setError("");
-
-      setSuccess("");
-
-    }
-
-  }, [open]);
 
   function selectFile(nextFile) {
 
@@ -1089,8 +1063,6 @@ function UploadModal({ open, onClose, onUploaded }) {
     }
 
   }
-
-  if (!open) return null;
 
   return (
 
@@ -1564,10 +1536,6 @@ export default function MusicHome() {
 
     try {
 
-      setLoading(true);
-
-      setError("");
-
       const cleanSearch = searchValue.trim();
 
       const url = cleanSearch
@@ -1596,6 +1564,7 @@ export default function MusicHome() {
 
       }
 
+      setError("");
       setSongs(Array.isArray(data.items) ? data.items : []);
 
     } catch (err) {
@@ -1611,6 +1580,12 @@ export default function MusicHome() {
     }
 
   }, []);
+
+  const refreshMusic = useCallback((searchValue = "") => {
+    setLoading(true);
+    setError("");
+    return loadMusic(searchValue);
+  }, [loadMusic]);
 
   const loadMyUploads = useCallback(async () => {
 
@@ -1662,7 +1637,7 @@ export default function MusicHome() {
 
   useEffect(() => {
 
-    loadMusic();
+    void Promise.resolve().then(loadMusic);
 
   }, [loadMusic]);
 
@@ -1790,7 +1765,7 @@ export default function MusicHome() {
 
     setError("");
 
-    loadMusic();
+    refreshMusic();
 
   }
 
@@ -1812,7 +1787,7 @@ export default function MusicHome() {
 
       setSearchResults([]);
 
-      await loadMusic();
+      await refreshMusic();
 
       return;
 
@@ -2798,7 +2773,7 @@ export default function MusicHome() {
 
                         setSearchResults([]);
 
-                        loadMusic();
+                        refreshMusic();
 
                       }}
 
@@ -2836,7 +2811,7 @@ export default function MusicHome() {
 
                           setSearchResults([]);
 
-                          loadMusic();
+                          refreshMusic();
 
                         }}
 
@@ -3242,15 +3217,12 @@ export default function MusicHome() {
 
       </AnimatePresence>
 
-      <UploadModal
-
-        open={uploadOpen}
-
-        onClose={() => setUploadOpen(false)}
-
-        onUploaded={handleUploaded}
-
-      />
+      {uploadOpen ? (
+        <UploadModal
+          onClose={() => setUploadOpen(false)}
+          onUploaded={handleUploaded}
+        />
+      ) : null}
 
       {/* DO NOT REMOVE OR REPLACE: existing dashboard mobile navigation. */}
 

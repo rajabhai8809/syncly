@@ -43,5 +43,5 @@ export default async function MusicSongPage({ params }) {
     notFound();
   }
 
-  return <SongPlayerPage song={song} />;
+  return <SongPlayerPage key={id} song={song} />;
 }

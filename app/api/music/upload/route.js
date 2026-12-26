@@ -1,8 +1,9 @@
 import "server-only";
 
 import { auth } from "@/auth";
+import ffprobe from "@ffprobe-installer/ffprobe";
 import connectDB from "@/lib/mongodb";
-import supabaseAdmin from "@/lib/supabase-admin";
+import getSupabaseAdmin from "@/lib/supabase-admin";
 import Song, {
   LANGUAGE_VALUES,
   GENRE_VALUES,
@@ -156,7 +157,7 @@ function runFfprobe(filePath) {
       filePath,
     ];
 
-    const process = spawn("ffprobe", args, {
+    const process = spawn(ffprobe.path, args, {
       shell: false,
       windowsHide: true,
     });
@@ -784,7 +785,7 @@ export async function POST(request) {
 
     const {
       error: uploadError,
-    } = await supabaseAdmin.storage
+    } = await getSupabaseAdmin().storage
       .from(BUCKET_NAME)
       .upload(
         storagePath,
@@ -886,7 +887,7 @@ export async function POST(request) {
 
     if (uploadedStoragePath) {
       try {
-        await supabaseAdmin.storage
+        await getSupabaseAdmin().storage
           .from(BUCKET_NAME)
           .remove([
             uploadedStoragePath,

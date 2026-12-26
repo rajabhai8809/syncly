@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import connectDB from "@/lib/mongodb";
 import Room from "@/models/Room";
+import { rateLimitRequest } from "@/lib/apiRateLimit";
 
 export async function POST(request) {
   try {
@@ -23,6 +24,25 @@ export async function POST(request) {
     }
 
     const userId = session.user.id;
+    const rate = rateLimitRequest(`room:join:${userId}`, {
+      max: 20,
+      windowMs: 60_000,
+    });
+
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Too many room join attempts. Please try again later.",
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(Math.ceil(rate.retryAfterMs / 1000)),
+          },
+        }
+      );
+    }
 
     // --------------------------------
     // 2. Read request body

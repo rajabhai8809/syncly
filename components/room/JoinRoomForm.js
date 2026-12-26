@@ -382,7 +382,7 @@ export default function JoinRoomForm() {
         </button>
 
         <p className="mt-3 text-center text-[10px] leading-5 text-white/20">
-          You'll enter the room immediately after
+          You&apos;ll enter the room immediately after
           joining.
         </p>
       </div>

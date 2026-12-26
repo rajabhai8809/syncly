@@ -1954,13 +1954,24 @@ export default function RoomPage() {
 
   );
 
+  const isValidRoomCode = ROOM_CODE_PATTERN.test(roomCode);
+
   const [session, setSession] = useState(null);
 
   const [authStatus, setAuthStatus] = useState("loading");
 
-  const [pageStatus, setPageStatus] = useState("loading");
+  const [pageStatus, setPageStatus] = useState(
+    () => (isValidRoomCode ? "loading" : "error")
+  );
 
-  const [errorInfo, setErrorInfo] = useState(null);
+  const [errorInfo, setErrorInfo] = useState(() =>
+    isValidRoomCode
+      ? null
+      : {
+          title: "Invalid room code",
+          message: "This room code is not valid. Check the invite and try again.",
+        }
+  );
 
   const [room, setRoom] = useState(null);
 
@@ -2122,27 +2133,9 @@ export default function RoomPage() {
 
   const loadRoom = useCallback(async () => {
 
-    if (!roomCode || !ROOM_CODE_PATTERN.test(roomCode)) {
-
-      setPageStatus("error");
-
-      setErrorInfo({
-
-        title: "Invalid room code",
-
-        message: "This room code is not valid. Check the invite and try again.",
-
-      });
-
-      return;
-
-    }
+    if (!roomCode || !ROOM_CODE_PATTERN.test(roomCode)) return;
 
     if (authStatus !== "authenticated") return;
-
-    setPageStatus("loading");
-
-    setErrorInfo(null);
 
     try {
 
@@ -2400,9 +2393,32 @@ export default function RoomPage() {
 
   useEffect(() => {
 
-    loadRoom();
+    let cancelled = false;
 
-  }, [loadRoom]);
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+
+      if (!ROOM_CODE_PATTERN.test(roomCode)) {
+        setPageStatus("error");
+        setErrorInfo({
+          title: "Invalid room code",
+          message: "This room code is not valid. Check the invite and try again.",
+        });
+        return;
+      }
+
+      if (authStatus !== "authenticated") return;
+
+      setPageStatus("loading");
+      setErrorInfo(null);
+      return loadRoom();
+    });
+
+    return () => {
+      cancelled = true;
+    };
+
+  }, [authStatus, loadRoom, roomCode]);
 
   // ---------------------------------------------------------------------------
   // Phase 6 — authoritative conflict recovery
@@ -2484,10 +2500,7 @@ export default function RoomPage() {
       reconnectionDelayMax: 5000,
 
     });
-
     socketRef.current = socket;
-
-    setConnectionState("connecting");
 
     function applyAuthoritativePlayback(nextPlayback) {
 
@@ -3061,24 +3074,6 @@ export default function RoomPage() {
 
   }, [duration, isPlaying, playback]);
 
-  useEffect(() => {
-
-    setElapsed(computeElapsed(playback, clockOffsetMs));
-
-  }, [
-
-    clockOffsetMs,
-
-    playback?.songId,
-
-    playback?.isPlaying,
-
-    playback?.position,
-
-    playback?.updatedAt,
-
-  ]);
-
   // ---------------------------------------------------------------------------
 
   // Playback UI handlers
@@ -3208,12 +3203,13 @@ export default function RoomPage() {
     }
 
     const requestId = ++audioSyncRequestRef.current;
-    setAudioError("");
-    setAudioStatus("loading");
 
     try {
       const url = await loadRoomStream(nextSongId);
       if (requestId !== audioSyncRequestRef.current) return;
+
+      setAudioError("");
+      setAudioStatus("loading");
 
       if (audio.src !== url) {
         audioPlayRequestRef.current += 1;
@@ -3262,7 +3258,7 @@ export default function RoomPage() {
   }, [loadRoomStream, playAudioSafely]);
 
   useEffect(() => {
-    syncAudioToPlayback(playback).catch(() => { });
+    void Promise.resolve().then(() => syncAudioToPlayback(playback));
     return () => {
       audioSyncRequestRef.current += 1;
     };
@@ -3606,7 +3602,12 @@ export default function RoomPage() {
 
         }
 
-        onRetry={loadRoom}
+        onRetry={() => {
+          if (!ROOM_CODE_PATTERN.test(roomCode)) return;
+          setPageStatus("loading");
+          setErrorInfo(null);
+          loadRoom();
+        }}
 
         onDashboard={goDashboard}
 

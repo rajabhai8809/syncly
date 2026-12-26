@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import connectDB from "@/lib/mongodb";
 import Song from "@/models/Song";
 import User from "@/models/User";
+import { rateLimitRequest } from "@/lib/apiRateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -97,6 +98,28 @@ export async function GET(request) {
             );
         }
 
+        const rate = rateLimitRequest(
+            `music:mine:${session.user.id}`,
+            { max: 60, windowMs: 60_000 }
+        );
+
+        if (!rate.allowed) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: "Too many music requests. Please slow down.",
+                },
+                {
+                    status: 429,
+                    headers: {
+                        "Retry-After": String(
+                            Math.ceil(rate.retryAfterMs / 1000)
+                        ),
+                    },
+                }
+            );
+        }
+
         // ========================================
         // QUERY PARAMETERS
         // ========================================
@@ -123,12 +146,6 @@ export async function GET(request) {
 
         const currentUser = await User.findById(userId)
             .select("_id email name")
-            .lean();
-
-        const allSongs = await Song.find({})
-            .select("_id title uploaderId status visibility")
-            .sort({ createdAt: -1 })
-            .limit(10)
             .lean();
 
         const filter = {

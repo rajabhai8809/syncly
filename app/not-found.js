@@ -133,11 +133,11 @@ export default function NotFound() {
         </h1>
 
         <h2 className="mt-4 text-lg font-medium tracking-[-0.02em] text-white/65 sm:text-xl">
-          This space doesn't exist.
+          This space doesn&apos;t exist.
         </h2>
 
         <p className="mx-auto mt-3 max-w-md text-xs leading-6 text-white/25 sm:text-sm">
-          The page you're looking for may have moved,
+          The page you&apos;re looking for may have moved,
           disappeared, or never existed in the first
           place.
         </p>
